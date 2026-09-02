@@ -7,6 +7,14 @@ import torch
 
 from utils import mask_to_xyxy, xyxy_to_xywhn, write_labels_sam
 
+# ── Diagnostic décalage masque/frame ──────────────────────
+# DATASAM_DEBUG_ALIGN=1 -> dump des frames détectées pour comparer la
+# box (issue du masque) tracée sur r.orig_img (frame vue par SAM3) vs
+# frame_raw (relue depuis la vidéo source). DATASAM_DEBUG_ALIGN_N borne
+# le nombre de frames dumpees (0 ou non défini = tout le run).
+DEBUG_ALIGN       = os.environ.get("DATASAM_DEBUG_ALIGN") == "1"
+DEBUG_ALIGN_LIMIT = int(os.environ.get("DATASAM_DEBUG_ALIGN_N", "0"))
+
 
 
 
@@ -29,7 +37,8 @@ class SAMThread(threading.Thread):
     def __init__(self, video_path, start_frame, fps, width, height,
                  total_frames, bboxes, class_ids, conf,
                  imgs_dir, labels_dir, tmp_dir, merge_mode,
-                 lost_threshold=15, neg_bboxes=None, model="sam3.pt"):
+                 lost_threshold=15, neg_bboxes=None, model="sam3.pt",
+                 box_source="mask", imgsz=644):
         super().__init__(daemon=True)
         self.video_path     = video_path
         self.start_frame    = start_frame
@@ -47,12 +56,35 @@ class SAMThread(threading.Thread):
         self.lost_threshold = lost_threshold
         self.neg_bboxes = neg_bboxes or []
         self.model      = model
+        self.box_source = box_source  # "mask" ou "sam3"
+        self.imgsz      = imgsz
 
         self._stop_event  = threading.Event()
         self.result_queue = queue.Queue()
+        self._dbg_align_count = 0
 
     def stop(self):
         self._stop_event.set()
+
+    def _dump_align_debug(self, global_idx, frame_raw, orig_img, box):
+        """Sauvegarde la box tracée sur frame_raw et sur orig_img pour
+        comparer visuellement un éventuel décalage source."""
+        dbg_dir = os.path.join(self.tmp_dir, "debug_align")
+        os.makedirs(dbg_dir, exist_ok=True)
+        x0, y0, x1, y1 = box
+        for name, img in (("raw_capsrc", frame_raw), ("orig_sam", orig_img)):
+            vis = img.copy()
+            cv2.rectangle(vis, (x0, y0), (x1, y1), (0, 0, 255), 2)
+            cv2.imwrite(
+                os.path.join(dbg_dir, f"frame{global_idx:06d}_{name}.jpg"),
+                vis,
+            )
+        self._dbg_align_count += 1
+        if self._dbg_align_count == 1:
+            print(f"  [SAM][debug-align] dump des boxes dans {dbg_dir}")
+        if DEBUG_ALIGN_LIMIT > 0 and self._dbg_align_count >= DEBUG_ALIGN_LIMIT:
+            print(f"  [SAM][debug-align] {DEBUG_ALIGN_LIMIT} frames "
+                  f"dumpees, arret du debug (voir {dbg_dir})")
 
     def _extract_subclip(self):
         os.makedirs(self.tmp_dir, exist_ok=True)
@@ -73,6 +105,7 @@ class SAMThread(threading.Thread):
         cap.release()
         wr.release()
         print(f"  [SAM] Sub-clip: {n} frames -> {os.path.basename(path)}")
+        self._subclip_frame_count = n
         return path
 
     def run(self):
@@ -88,7 +121,7 @@ class SAMThread(threading.Thread):
             cap_src.set(cv2.CAP_PROP_POS_FRAMES, self.start_frame)
 
             overrides = dict(conf=self.conf, task="segment", mode="predict",
-                             imgsz=644, model=self.model, half=True, save=False)
+                             imgsz=self.imgsz, model=self.model, half=True, save=False)
             predictor = SAM3VideoPredictor(overrides=overrides)
             all_bboxes = self.bboxes + self.neg_bboxes
             all_labels = [1] * len(self.bboxes) + [0] * len(self.neg_bboxes)
@@ -150,12 +183,18 @@ class SAMThread(threading.Thread):
                         if obj_i >= n:
                             continue
 
-                        if src_masks is not None:
+                        if self.box_source == "mask" and src_masks is not None:
                             box = mask_to_xyxy(src_masks[di], w_raw, h_raw)
                             if box is None:
                                 continue
                             xc, yc, bw, bh = xyxy_to_xywhn(*box, w_raw, h_raw)
+                            if DEBUG_ALIGN and (DEBUG_ALIGN_LIMIT <= 0
+                                    or self._dbg_align_count < DEBUG_ALIGN_LIMIT):
+                                self._dump_align_debug(global_idx, frame_raw,
+                                                       r.orig_img, box)
                         else:
+                            # box_source == "sam3" : box predite directement
+                            # par SAM3 (r.boxes), sans passer par le masque.
                             xc, yc, bw, bh = xywhn_np[di]
 
                         real_cls = self.class_ids[obj_i]
@@ -213,6 +252,12 @@ class SAMThread(threading.Thread):
                     break
 
             cap_src.release()  # ← libérée UNE fois, après la boucle
+
+            if DEBUG_ALIGN:
+                consumed = last_local + 1
+                print(f"  [SAM][debug-align] frames sous-clip="
+                      f"{getattr(self, '_subclip_frame_count', '?')} "
+                      f"vs frames consommees (cap_src)={consumed}")
 
             last_global = self.start_frame + last_local
             stopped     = self._stop_event.is_set() or (stop_reason != "termine")

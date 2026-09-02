@@ -13,6 +13,16 @@ def main():
     parser.add_argument("--video", type=str, required=True, help="Source video (navigation + SAM3)")
     parser.add_argument("--model", type=str, default="sam3.pt",
                         help="SAM3 weights to use (default: sam3.pt)")
+    parser.add_argument("--box-source", type=str, default="mask",
+                        choices=["mask", "sam3"],
+                        help="Origine des boites sauvegardees : 'mask' "
+                             "(derivees du masque de segmentation, defaut) "
+                             "ou 'sam3' (boites predites directement par SAM3)")
+    parser.add_argument("--imgsz", type=int, default=644,
+                        help="Taille (pixels) du cote du carre sur lequel "
+                             "SAM3 redimensionne chaque frame avant inference "
+                             "(defaut: 644). Augmenter si les objets traques "
+                             "sont petits par rapport a la frame source.")
 
     args = parser.parse_args()
 
@@ -22,7 +32,8 @@ def main():
         sys.exit(1)
 
     editor = DatasetEditor(folder=args.folder, fps=args.fps, video_path=args.video,
-                           model=args.model)
+                           model=args.model, box_source=args.box_source,
+                           imgsz=args.imgsz)
     t0 = datetime.now()
     editor.run()
     elapsed = datetime.now() - t0

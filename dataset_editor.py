@@ -30,7 +30,8 @@ from sam_thread import SAMThread
 # ──────────────────────────────────────────────────────────
 class DatasetEditor:
     def __init__(self, folder: str, fps: float = 10.0, video_path: str = None,
-                 model: str = "sam3.pt"):
+                 model: str = "sam3.pt", box_source: str = "mask",
+                 imgsz: int = 644):
         self.folder     = folder
         self.imgs_dir   = os.path.join(folder, "images")
         self.labels_dir = os.path.join(folder, "labels")
@@ -39,6 +40,8 @@ class DatasetEditor:
         self.interval   = 1.0 / fps
         self.video_path = video_path
         self.model      = model
+        self.box_source = box_source
+        self.imgsz      = imgsz
 
         if not video_path or not os.path.exists(video_path):
             print(f"[ERROR] --video is required and must exist: {video_path}")
@@ -612,6 +615,22 @@ class DatasetEditor:
         start_frame = self.idx
         print(f"  [SAM] Starting from video frame: {start_frame}")
 
+        if os.environ.get("DATASAM_DEBUG_ALIGN") == "1":
+            dbg_dir = os.path.join(self.tmp_dir, "debug_align")
+            os.makedirs(dbg_dir, exist_ok=True)
+            vis = frame_bgr.copy()
+            for bx in bboxes_pos:
+                x0, y0, x1, y1 = (int(v) for v in bx)
+                cv2.rectangle(vis, (x0, y0), (x1, y1), (0, 255, 0), 2)
+            for bx in bboxes_neg:
+                x0, y0, x1, y1 = (int(v) for v in bx)
+                cv2.rectangle(vis, (x0, y0), (x1, y1), (0, 0, 255), 2)
+            out_path = os.path.join(
+                dbg_dir, f"frame{start_frame:06d}_prompt_drawn.jpg")
+            cv2.imwrite(out_path, vis)
+            print(f"  [SAM][debug-align] frame de prompt sauvegardee: "
+                  f"{out_path}")
+
         # 5) Infos vidéo source (déjà connues)
         fps          = self.cap.get(cv2.CAP_PROP_FPS) or 25.0
         width        = self.W
@@ -646,6 +665,8 @@ class DatasetEditor:
             merge_mode     = self._merge_mode,
             lost_threshold = self._sam_lost_thr,
             model          = self.model,
+            box_source     = self.box_source,
+            imgsz          = self.imgsz,
         )
         self._sam_running = True
         self._sam_thread.start()
