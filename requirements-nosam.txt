@@ -1,0 +1,4 @@
+matplotlib==3.10.8
+numpy==2.4.3
+opencv_contrib_python_headless==4.13.0.92
+Pillow==12.1.1

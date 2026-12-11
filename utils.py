@@ -302,3 +302,94 @@ def ask_class_id(default=0) -> int | None:
               relief="flat", padx=10, pady=3).pack(side="left", padx=6)
     top.wait_window(top)
     return result["cls"]
+
+# ──────────────────────────────────────────────────────────
+# Édition classe / ID d'une boîte (Tkinter)
+# ──────────────────────────────────────────────────────────
+SCOPE_FRAME   = "frame"
+SCOPE_FORWARD = "forward"
+SCOPE_TRACK   = "track"
+
+
+def ask_box_attrs(cls_id: int, track_id: int | None = None,
+                  show_scope: bool = False, title: str = "Edit bbox",
+                  default_scope: str = "frame"):
+    """
+    Demande classe (+ ID de piste si track_id n'est pas None) et, si
+    show_scope, la portée de la modification.
+    Retourne (cls, track_id, scope) ou None si annulé.
+    """
+    result = {"ok": False}
+    top = tk.Toplevel()
+    top.title(title)
+    top.configure(bg="#0d1117")
+    top.resizable(False, False)
+    top.grab_set()
+    w = 360
+    h = 130 + (60 if track_id is not None else 0) + (110 if show_scope else 0)
+    top.update_idletasks()
+    sw = top.winfo_screenwidth(); sh = top.winfo_screenheight()
+    top.geometry(f"{w}x{h}+{(sw-w)//2}+{(sh-h)//2}")
+    top.lift(); top.focus_force()
+
+    style = dict(bg="#0d1117", fg="#c9d1d9", font=("Courier", 10))
+    entry_style = dict(bg="#161b22", fg="#00ff88", insertbackground="#00ff88",
+                       font=("Courier", 13, "bold"), justify="center",
+                       relief="flat", width=10, highlightthickness=1,
+                       highlightcolor="#238636", highlightbackground="#30363d")
+
+    first_entry = None
+    id_var = None
+    if track_id is not None:
+        tk.Label(top, text="Track ID:", **style).pack(pady=(12, 2))
+        id_var = tk.StringVar(value=str(track_id))
+        first_entry = tk.Entry(top, textvariable=id_var, **entry_style)
+        first_entry.pack(pady=2)
+
+    tk.Label(top, text="Class ID:", **style).pack(pady=(10, 2))
+    cls_var = tk.StringVar(value=str(cls_id))
+    cls_entry = tk.Entry(top, textvariable=cls_var, **entry_style)
+    cls_entry.pack(pady=2)
+    first_entry = first_entry or cls_entry
+    first_entry.select_range(0, tk.END); first_entry.focus_set()
+
+    scope_var = tk.StringVar(value=default_scope)
+    if show_scope:
+        tk.Label(top, text="Apply to:", **style).pack(pady=(10, 0))
+        for val, txt in ((SCOPE_FRAME,   "this frame only"),
+                         (SCOPE_FORWARD, "this frame -> end of track"),
+                         (SCOPE_TRACK,   "whole track")):
+            tk.Radiobutton(top, text=txt, variable=scope_var, value=val,
+                           bg="#0d1117", fg="#c9d1d9", selectcolor="#161b22",
+                           activebackground="#0d1117", activeforeground="#00ff88",
+                           font=("Courier", 9), anchor="w"
+                           ).pack(fill="x", padx=70)
+
+    def validate(event=None):
+        try:
+            result["cls"] = int(cls_var.get().strip())
+            result["id"]  = int(id_var.get().strip()) if id_var else None
+        except ValueError:
+            return  # saisie invalide : on laisse la fenêtre ouverte
+        result["scope"] = scope_var.get()
+        result["ok"] = True
+        top.destroy()
+
+    def cancel(event=None):
+        top.destroy()
+
+    top.bind("<Return>",   validate)
+    top.bind("<KP_Enter>", validate)
+    top.bind("<Escape>",   cancel)
+    btn_frame = tk.Frame(top, bg="#0d1117")
+    btn_frame.pack(pady=10)
+    tk.Button(btn_frame, text="Confirm", command=validate,
+              bg="#238636", fg="white", font=("Courier", 9, "bold"),
+              relief="flat", padx=10, pady=3).pack(side="left", padx=6)
+    tk.Button(btn_frame, text="Cancel", command=cancel,
+              bg="#4a1010", fg="white", font=("Courier", 9),
+              relief="flat", padx=10, pady=3).pack(side="left", padx=6)
+    top.wait_window(top)
+    if result["ok"]:
+        return result["cls"], result["id"], result["scope"]
+    return None

@@ -47,6 +47,55 @@ When the editor is closed a `config.txt` summary file is written to `--folder`.
 
 ---
 
+## MOT mode (edit a MOTChallenge gt)
+
+```bash
+python main.py --mot /path/to/SEQ          # reads SEQ/img1/*.jpg and SEQ/gt/gt.txt
+python main.py --mot /path/to/SEQ --gt other_gt.txt
+```
+
+On Windows: double-click **`run_mot_windows.bat`**. No GPU, torch or SAM3 needed
+(`pip install -r requirements-nosam.txt` is enough).
+
+- Expected format: `frame,id,bb_left,bb_top,bb_width,bb_height,conf,class,visibility`.
+- Every edit is written **directly to the gt file**. A `gt.txt.bak` copy of the
+  original is made the first time. Line order (by frame or by id) is preserved.
+- Each box shows `id · class`. **t** toggles colouring by class / by track ID.
+- **i** or **double-click** on a box: edit its track ID and class, applied to
+  *this frame only*, *this frame -> end of track*, or the *whole track*. If the new ID
+  is already used on those frames, the tool offers to **swap** the two IDs
+  (fixes an ID switch in one step).
+- The progress bar marks **ID events**: blue tick (bottom half) = an ID appears,
+  red tick (top half) = last frame of an ID. The **< ID event** / **ID event >**
+  buttons (or **PageUp** / **PageDown**) jump to the previous / next event; the status
+  line lists the IDs concerned. A track that disappears then comes back produces
+  an exit and a new appearance.
+- **Track timeline** (below the image, video-editor style): one row per ID, sorted by
+  order of appearance, one bar per presence segment (blue tick = start, red tick = end),
+  white playhead = current frame.
+  - click on a row: select that track and go to the clicked frame (its box is selected
+    on the image too); click on an empty area and drag: scrub through the sequence;
+  - double-click on a row, or **Edit track** / **i**: change the ID (and class) of the
+    track: whole track by default, or this frame / this frame -> end;
+  - if the new ID already exists: **swap** the two IDs, or **merge** the two tracks
+    if they never overlap in time;
+  - mouse wheel over the timeline: scroll rows;
+  - horizontal zoom: **ctrl + wheel** over the timeline (zooms around the cursor) or
+    **ctrl +** / **ctrl -** (zooms around the playhead); **shift + wheel** pans left/right;
+    **ctrl + 0** shows the whole sequence again. When zoomed, the visible window is shown
+    in blue on the progress bar and the view follows the playhead;
+  - drag the separator line between the video and the timeline (cursor turns into a
+    vertical double arrow, line turns blue) to give more room to one or the other; the
+    number of visible rows follows the timeline height.
+- **Renumber IDs**: renumbers all tracks 1..N in order of appearance (with confirmation,
+  ctrl+z to undo).
+- New box (**n** or a digit key, then drag): asks class and ID (default = next free ID).
+- **Delete** removes all boxes of the frame; **ctrl+z** undoes any edit, including
+  track-wide ID changes.
+- SAM3 is disabled in this mode.
+
+---
+
 ## Output structure
 
 ```

@@ -8,9 +8,15 @@ from dataset_editor import DatasetEditor
 
 def main():
     parser = argparse.ArgumentParser(description="Interactive YOLO editor with SAM3 integration")
-    parser.add_argument("--folder", type=str, required=True, help="Folder containing images/ and labels/")
+    parser.add_argument("--mot", type=str, default=None,
+                        help="MOT mode: sequence folder containing img1/ and gt/gt.txt. "
+                             "Edits are written directly to the gt file "
+                             "(a .bak copy is made the first time).")
+    parser.add_argument("--gt", type=str, default=None,
+                        help="MOT mode: gt file to edit (default: <mot>/gt/gt.txt)")
+    parser.add_argument("--folder", type=str, default=None, help="Folder containing images/ and labels/")
     parser.add_argument("--fps", type=float, default=10.0, help="FPS in play mode (default: 10)")
-    parser.add_argument("--video", type=str, required=True, help="Source video (navigation + SAM3)")
+    parser.add_argument("--video", type=str, default=None, help="Source video (navigation + SAM3)")
     parser.add_argument("--model", type=str, default="sam3.pt",
                         help="SAM3 weights to use (default: sam3.pt)")
     parser.add_argument("--box-source", type=str, default="mask",
@@ -25,6 +31,18 @@ def main():
                              "sont petits par rapport a la frame source.")
 
     args = parser.parse_args()
+
+    if args.mot is not None:
+        if not os.path.isdir(args.mot):
+            print(f"[ERROR] MOT sequence folder not found: {args.mot}")
+            sys.exit(1)
+        editor = DatasetEditor(folder=args.mot, fps=args.fps,
+                               mot_seq=args.mot, mot_gt=args.gt)
+        editor.run()
+        return
+
+    if args.folder is None or args.video is None:
+        parser.error("--folder and --video are required (or use --mot)")
 
     os.makedirs(args.folder, exist_ok=True)
     if not os.path.exists(args.video):
