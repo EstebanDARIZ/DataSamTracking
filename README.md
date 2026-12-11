@@ -1,7 +1,12 @@
-# Dataset Creator — Interactive YOLO Annotation Tool with SAM3
+# DataSamTracking — Interactive YOLO & MOT Annotation Tool with SAM3
 
 A frame-by-frame video annotation tool that produces YOLO-format datasets.
 It combines manual bounding-box editing with SAM3-powered semi-automatic tracking.
+
+This tool is based on **DataSam** ([EstebanDARIZ/DataSam](https://github.com/EstebanDARIZ/DataSam)).
+On top of the original features, it adds **track support**: editing MOTChallenge
+ground truths (`gt.txt`) with track IDs, a track timeline, ID swap / merge and
+renumbering. See [MOT mode](#mot-mode-edit-a-motchallenge-gt).
 
 > **Model weights required** — this project requires the SAM3 model weights file (`sam3.pt`) which is not included in the repository. Download it from [this link](#) and place it in the root of the repository before running `main.py`.
 
